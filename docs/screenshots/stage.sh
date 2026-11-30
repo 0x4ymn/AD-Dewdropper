@@ -9,6 +9,8 @@ export LOG_DIR=$D/logs BACKUP_DIR=$D/backups PCAP_DIR=$D/pcaps ENV_FILE=$D/confi
 
 # ---- demo services: the toy notes app (port 8000, played by the lab) and a "shop" folder with baked-in secrets
 cp $K/lab/notes_service.py /srv/notes/app.py
+printf 'services:\n  notes:\n    build: .\n    ports: ["8000:8000"]\n' > /srv/notes/docker-compose.yml
+printf '127.0.0.1 game router (NAT)\n127.0.1.1 our vulnbox\n' > $D/hosts.txt
 printf 'from flask import Flask, request\nimport os\napp = Flask(__name__)\napp.secret_key = "dev"\n\n@app.route("/item")\ndef item():\n    os.system("convert " + request.args["f"])\n    return open("/srv/shop/data/" + request.args["f"]).read()\n' > /srv/shop/app.py
 printf 'services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: postgres\n  web:\n    build: .\n    ports: ["8080:8080"]\n    environment:\n      POSTGRES_PASSWORD: postgres\n      FLASK_DEBUG: "1"\n' > /srv/shop/docker-compose.yml
 start=$(date -d '-50 min' +%H:%M)
@@ -47,13 +49,20 @@ PY
 python3 $K/defense/monitor.py --host 127.0.1.1 --ports 8000 8080 --http 8000=/health=ok --log $LOG_DIR/monitor.log > /dev/null 2>&1 &
 python3 $K/tools/alerts.py --no-bell > /dev/null 2>&1 &
 
+tmux -f /dev/null new-session -d -s qs -x 140 -y 40 "sleep 3600"
+(cd /srv/shop && python3 -m http.server 8080 --bind 0.0.0.0 > /dev/null 2>&1 & echo $! > /tmp/shop.pid)
+sleep 1
+tmux respawn-pane -k -t qs "cd $K; python3 tools/quickstart.py --yes --env /tmp/qs.env; sleep 3600"; sleep 4
+tmux capture-pane -p -e -S - -t qs > $D/shots/term-quickstart.ans; tmux kill-session -t qs
+pkill -f "http.server 8080"; sleep 1   # the shop stays down for the rest of the demo, on purpose
+
 # ---- hardening (backup, audits, deep audit, secrets, code list) before the watchdog, as lm9edem up does
 bash $K/defense/harden_all.sh > $D/shots/harden.ans 2>&1
 python3 $K/defense/watch_host.py --interval 3 > /dev/null 2>&1 &
 sleep 4
 
 # ---- another team attacks us: the lab exploit run as team 2 against our box, several rounds, plus attack-shaped probes
-mkdir -p $D/farm && printf '127.0.1.1\n127.0.1.3\n127.0.1.4\n' > $D/farm/teams.txt
+mkdir -p $D/farm && printf '127.0.1.1\n' > $D/farm/teams.txt
 for r in 1 2 3; do
   python3 $K/offense/runner.py --once --teams $D/farm/teams.txt --exploits $K/lab/exploits --db $D/farm/flags.db --own 127.0.1.2 \
     --regex "$FLAG_REGEX" --flag-ids-url "$FLAG_IDS_URL" >> $D/logs/runner.log 2>&1
@@ -94,13 +103,14 @@ fl = ps.load(sorted(glob.glob("/opt/demo/pcaps/*.pcap")), re.compile(rb"[A-Z0-9]
 hits = [f for f in fl if b"../" in f["c2s"]][:1] + [f for f in fl if b"sqlmap" in f["c2s"]][:1]
 with open("/opt/demo/eve.json", "w") as out:
     for f, sig, sev in zip(hits, ["ET WEB_SERVER Directory traversal attempt", "ET SCAN sqlmap user agent"], [1, 2]):
-        out.write(json.dumps({"timestamp": "2026-12-12T10:00:00", "event_type": "alert", "src_ip": f["cip"], "src_port": f["cport"], "dest_ip": f["sip"],
+        import time as _t
+        out.write(json.dumps({"timestamp": _t.strftime("%Y-%m-%dT%H:%M:%S", _t.localtime(f["ts"])), "event_type": "alert", "src_ip": f["cip"], "src_port": f["cport"], "dest_ip": f["sip"],
                               "dest_port": f["sport"], "alert": {"signature": sig, "severity": sev, "category": "Web Application Attack"}}) + "\n")
 PY
 cp $D/eve.json /var/log/suricata.eve.json 2>/dev/null; export SURICATA_EVE=$D/eve.json
 
 # ---- the web console, actions on, forwarded so the host browser can reach it (it listens on loopback only)
-python3 $K/defense/traffic_ui.py --dir $PCAP_DIR --port 18801 --actions --eve $SURICATA_EVE > $D/console.out 2>&1 &
+python3 $K/defense/traffic_ui.py --dir $PCAP_DIR --port 18801 --actions --eve $SURICATA_EVE --hosts $D/hosts.txt > $D/console.out 2>&1 &
 sleep 2
 socat TCP-LISTEN:18800,fork,reuseaddr TCP:127.0.0.1:18801 > /dev/null 2>&1 &
 sleep 1
@@ -118,16 +128,15 @@ snap() {  # snap <name> <keys...>: send keys to the pane, wait, capture
 }
 run() { tmux respawn-pane -k -t shot "cd $K; set -a; . $ENV_FILE; set +a; export LOG_DIR=$LOG_DIR BACKUP_DIR=$BACKUP_DIR PCAP_DIR=$PCAP_DIR ENV_FILE=$ENV_FILE COLORTERM=truecolor LM9EDEM_INTRO=0; $1; sleep 3600"; sleep "${2:-2}"; }
 run "./lm9edem menu" 4;                      snap term-menu
-tmux send-keys -t shot m; WAIT=4             snap term-live-board
+tmux send-keys -t shot m Enter; WAIT=4       snap term-live-board
 tmux clear-history -t shot
 run "./lm9edem health" 3;                    HIST=1 snap term-health
 run "python3 tools/portrait.py --frame open"; snap term-portrait
 tmux clear-history -t shot; run "python3 defense/secrets_check.py --no-docker" 4; HIST=1 snap term-secrets
 tmux clear-history -t shot; run "python3 defense/code_scan.py /srv --min med" 2; HIST=1 snap term-codescan
 tmux clear-history -t shot; run "bash tools/deploy.sh --local" 3; HIST=1 snap term-deploy-preflight
-tmux clear-history -t shot; run "python3 tools/quickstart.py --yes --env /tmp/qs.env" 4; HIST=1 snap term-quickstart
 tmux clear-history -t shot; run "python3 defense/pcap_search.py $PCAP_DIR/*.pcap --flag-out --show | head -40" 3; HIST=1 snap term-pcap-search
-run "python3 defense/traffic_tui.py --dir $PCAP_DIR --hosts /dev/null" 3
+run "python3 defense/traffic_tui.py --dir $PCAP_DIR --hosts $D/hosts.txt" 3
 snap term-tui-detail f                       # flags-only first: the newest rows are the monitor's empty port checks
 snap term-tui-filters c a                    # one attack type across every connection
 snap term-tui-hex c f x

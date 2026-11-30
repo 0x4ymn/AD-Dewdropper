@@ -90,12 +90,16 @@ def percent(row):
     return 100 * sum(c == "up" for c in known) // len(known) if known else None
 
 
-def probe(port, host="127.0.0.1"):
-    try:
-        socket.create_connection((host, int(port)), timeout=0.5).close()
-        return True
-    except (OSError, ValueError):
-        return False
+def probe(port):
+    """Answering on loopback or on the box address (a service bound only to the game address is up too)."""
+    for host in ("127.0.0.1", os.environ.get("VULNBOX_IP", "")):
+        if host and "{{" not in host:
+            try:
+                socket.create_connection((host, int(port)), timeout=0.5).close()
+                return True
+            except (OSError, ValueError):
+                pass
+    return False
 
 
 def strip(ports, log_path, tick, n=30, color=True, live=None, start=None):

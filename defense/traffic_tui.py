@@ -91,7 +91,10 @@ def load():
             per[path] = (sig, fl)
     for gone in set(per) - set(files):
         del per[gone]
-    return sorted((f for _, v in per.values() for f in v), key=lambda f: f["ts"], reverse=True)
+    uniq = {}
+    for f in (f for _, v in per.values() for f in v):
+        uniq.setdefault(f["id"], f)   # two captures running at once write the same connection twice
+    return sorted(uniq.values(), key=lambda f: f["ts"], reverse=True)
 
 
 def clean(b, limit=6000):

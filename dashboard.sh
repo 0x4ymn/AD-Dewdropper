@@ -52,14 +52,18 @@ finish() {  # finish <layout>: alerts pane (first) becomes the big one
 }
 needroot() { echo "$ROOT$1 || { echo; echo 'needs root: start the dashboard with  sudo -E ./dashboard.sh $MODE'; }"; }
 
+# once(<pattern> <log> <command>): start a watcher only if none is running; otherwise follow the running one's log.
+# Two copies would write every alert and every captured connection twice.
+once() { echo "if pgrep -f '$1' >/dev/null; then echo 'already running (started elsewhere): following its log'; exec tail -n 40 -F '$2'; else $3; fi"; }
+
 defense_window() {
   window defense
   pane "ALERTS  (everything, by severity)" "python3 tools/alerts.py"
-  pane "service health" "python3 defense/monitor.py --log '$LOG_DIR/monitor.log' \${MONITOR_ARGS:-}"
-  pane "host watchdog" "if [ -n '$ROOT' ] && sudo -n true 2>/dev/null; then exec sudo -n -E python3 defense/watch_host.py; else exec python3 defense/watch_host.py; fi"
+  pane "service health" "$(once defense/monitor.py "$LOG_DIR/monitor.log" "python3 defense/monitor.py --log '$LOG_DIR/monitor.log' \${MONITOR_ARGS:-}")"
+  pane "host watchdog" "$(once defense/watch_host.py "$LOG_DIR/watch_host.log" "if [ -n '$ROOT' ] && sudo -n true 2>/dev/null; then exec sudo -n -E python3 defense/watch_host.py; else exec python3 defense/watch_host.py; fi")"
   pane "lm9edem (120s)" "./lm9edem 120"
-  pane "flag leaks (live)" "$(needroot "bash defense/flag_watch.sh ${IFACE:-any}")"
-  pane "traffic capture" "$(needroot "bash defense/pcap_capture.sh ${IFACE:-any}")"
+  pane "flag leaks (live)" "$(once 'tcpdump .* -A' "$LOG_DIR/flag_watch.log" "$(needroot "bash defense/flag_watch.sh ${IFACE:-any}")")"
+  pane "traffic capture" "$(once 'tcpdump .* -G' /dev/null "$(needroot "bash defense/pcap_capture.sh ${IFACE:-any}")")"
   pane "shell: patch / pcap_search / firewall" "echo 'defense/pcap_search.py \"\$PCAP_DIR\"/*.pcap --flag-out --show'; echo 'defense/deploy_patch.sh DIR PATCH PORT \"RESTART\"'; exec bash"
   tmux set-window-option -t "$W" main-pane-width 50% >/dev/null
   finish main-vertical

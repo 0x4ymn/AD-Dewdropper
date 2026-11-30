@@ -135,8 +135,9 @@ def main():
                   ("web-18-setup-config", "setup?view=config"), ("web-19-setup-backups", "setup?view=backups"),
                   ("web-20-setup-rules", "setup?view=rules"), ("web-21-setup-jobs", "setup?view=jobs"), ("web-22-actions", "actions"),
                   ("web-25-help", "help")]
+        tall = {"web-22-actions": "1440,1750", "web-14-hardening-all": "1440,1500", "web-17-scans-secrets": "1440,1500", "web-18-setup-config": "1440,1400"}
         for name, path in pages:
-            shoot(base + path, os.path.join(OUT, name + ".png"), "1440,1100")
+            shoot(base + path, os.path.join(OUT, name + ".png"), tall.get(name, "1440,1100"))
             print("  shot", name, flush=True)
         # an action started from the Overview: the result panel on the same page
         r = post("run/health", "back=" + urllib.parse.quote(f"/{token}/"))

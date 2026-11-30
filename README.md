@@ -9,6 +9,23 @@ Offline, stdlib-only (Python 3 + bash). One tool per file, every setting a `{{PL
 
 **Start here: [the illustrated guide](docs/GUIDE.md)** walks through every screen, terminal and web, step by step.
 
+## Screenshots
+
+| Web console: overview | Web console: live defense screen |
+|---|---|
+| ![Overview: availability per round, next step, tiles and panels](docs/img/web-01-overview.png) | ![Live: alerts, service health, watchdog, flag leaks and capture](docs/img/web-02-live.png) |
+| **A stolen flag, request and response** | **Actions (opt-in buttons, fixed list)** |
+| ![A connection where a flag left the box](docs/img/web-07-connection.png) | ![Actions grouped by watchers, check, protect, firewall, block](docs/img/web-22-actions.png) |
+| **Shared secrets with safe rotation steps** | **Hardening: what still needs a person** |
+| ![Shared secrets found in the services](docs/img/web-17-scans-secrets.png) | ![Hardening report](docs/img/web-13-hardening.png) |
+| **Terminal console** | **Terminal traffic view** |
+| ![The lm9edem menu with the availability strip](docs/img/term-menu.png) | ![Split view of captured connections](docs/img/term-tui-detail.png) |
+| **Full hardening, run first** | **Tiled defense screen (tmux)** |
+| ![Hardening progress and summary](docs/img/term-hardening.png) | ![The defense window with all watchers](docs/img/term-dashboard.png) |
+
+All 42 screenshots, one per page and screen, are in [the guide](docs/GUIDE.md). They come from a demo game and are
+regenerated with `python3 docs/screenshots/build.py`.
+
 Read `RULES.md` (what the event forbids and how the kit stays inside it) and `PLAYBOOK.md`
 (who does what, minute by minute) before the event.
 
@@ -102,7 +119,7 @@ Name hosts on the map with `defense/hosts.txt` (`<ip> <name>` per line). Check: 
 
 ## Web console (`./lm9edem` → `w`, or `python3 defense/traffic_ui.py`)
 
-A read-only browser view of the whole defense console. Left rail: Overview, Alerts, Traffic, Hardening, Scans, Setup,
+A read-only browser view of the whole defense console. Top bar: Overview, Alerts, Traffic, Hardening, Scans, Setup,
 How to read this. It shows state and the exact command to run; it never runs anything itself (flow tags are the only thing it writes).
 Page modules: `defense/web_alerts.py`, `web_hardening.py`, `web_scans.py`, `web_setup.py` (each has its own self-check:
 `python3 defense/web_alerts.py`). Loopback only, random token per run, closes on Ctrl-C or after 30 idle minutes.

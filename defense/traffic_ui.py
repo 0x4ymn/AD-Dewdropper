@@ -54,7 +54,7 @@ a{color:var(--teal);text-decoration:none;border-bottom:1px dotted rgba(95,208,20
 /* top bar */
 header.nav{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:1.5rem;padding:.6rem 1.5rem;background:rgba(8,9,11,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(4px)}
 .logo{border:0;display:flex;align-items:center;gap:.6rem;flex:none}.logo:hover{border:0}.logo small{color:var(--soft);font-size:.8rem;line-height:1.2}
-.links{display:flex;gap:.1rem;flex:1;justify-content:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.links{display:flex;gap:.1rem;flex:1;justify-content:safe center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .links a{border:0;color:#c3ccd5;padding:.35rem .55rem;border-radius:var(--rc);display:inline-flex;gap:.4rem;align-items:center;white-space:nowrap}
 .links a:hover{background:var(--panel2);color:#fff}.links a[aria-current]{color:var(--teal);background:var(--teal-wash)}.links a[aria-current]::before{content:">";color:var(--violet)}
 .badge{color:var(--red);font-weight:700;font-size:.85rem}.badge::before{content:"["}.badge::after{content:"]"}
@@ -187,7 +187,7 @@ dl.facts form{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-to
 .helpgrid{display:grid;grid-template-columns:minmax(0,80ch) auto;gap:2.5rem;align-items:start}.helpflag{padding-top:.5rem}
 svg.flag{display:inline-block;vertical-align:middle;border-radius:1px}
 @media(max-width:1100px){.dash{grid-template-columns:1fr}.helpgrid{grid-template-columns:1fr}.helpflag{order:-1}}
-@media(max-width:1280px){.chips .chip:nth-child(2){display:none}}
+@media(max-width:1600px){.chips .chip:not(:last-child){display:none}.logo small{display:none}}
 @media(max-width:860px){header.nav{flex-wrap:wrap;gap:.5rem;padding:.5rem .75rem}.links{order:3;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}
 .chips{margin-left:auto}.frame{padding:.75rem 1rem 1.5rem;border:0}.cols{grid-template-columns:1fr}h1{font-size:1.7rem}}
 @media(max-width:700px){.lane{grid-template-columns:1fr auto}.lane .cells{grid-column:1/-1;grid-row:2}.board .axis{margin:0}.split{grid-template-columns:1fr}.chips .chip:not(.on){display:none}}
@@ -260,7 +260,10 @@ def flows():
             del per[gone]; changed = True
         if changed or eve_sig != cache.get("eve_sig"):
             alerts = suricata_alerts()
-            fl = sorted((f for _, v in per.values() for f in v), key=lambda f: f["ts"])
+            uniq = {}
+            for f in (f for _, v in per.values() for f in v):
+                uniq.setdefault(f["id"], f)   # two captures running at once write the same connection twice
+            fl = sorted(uniq.values(), key=lambda f: f["ts"])
             for f in fl:
                 k1, k2 = (f["cip"], f["cport"], f["sip"], f["sport"]), (f["sip"], f["sport"], f["cip"], f["cport"])
                 f["ids"] = sorted(alerts.get(k1, set()) | alerts.get(k2, set()))
@@ -503,9 +506,9 @@ def job_panel(jid):
 
 
 WATCHERS = [  # name, how to tell it is running, command, needs root, log it writes
-    ("Service monitor", "python3 defense/monitor.py", [sys.executable, "defense/monitor.py"], False, "monitor.log"),
-    ("Host watchdog", "python3 defense/watch_host.py", [sys.executable, "defense/watch_host.py"], False, "watch_host.log"),
-    ("Alert feed", "python3 tools/alerts.py", [sys.executable, "tools/alerts.py", "--no-bell"], False, "alerts.log"),
+    ("Service monitor", "defense/monitor.py", [sys.executable, "defense/monitor.py"], False, "monitor.log"),
+    ("Host watchdog", "defense/watch_host.py", [sys.executable, "defense/watch_host.py"], False, "watch_host.log"),
+    ("Alert feed", "tools/alerts.py", [sys.executable, "tools/alerts.py", "--no-bell"], False, "alerts.log"),
     ("Flag-leak watcher", "tcpdump .* -A", ["bash", "defense/flag_watch.sh", os.environ.get("IFACE", "any")], True, "flag_watch.log"),
     ("Traffic capture", "tcpdump .* -G", ["bash", "defense/pcap_capture.sh", os.environ.get("IFACE", "any")], True, None),
 ]
@@ -839,8 +842,8 @@ def overview():
     ports = [p for p in os.environ.get("SERVICE_PORTS", "").split() if p.isdigit()]
     state = {p: probe(p) for p in ports}
     down = [p for p in ports if not state[p]]
-    watchers = [("Service monitor", running("python3 defense/monitor.py")), ("Host watchdog", running("python3 defense/watch_host.py")),
-                ("Flag-leak watcher", running("tcpdump .* -A")), ("Traffic capture", running("tcpdump .* -G")), ("Alert feed", running("python3 tools/alerts.py"))]
+    watchers = [("Service monitor", running("defense/monitor.py")), ("Host watchdog", running("defense/watch_host.py")),
+                ("Flag-leak watcher", running("tcpdump .* -A")), ("Traffic capture", running("tcpdump .* -G")), ("Alert feed", running("tools/alerts.py"))]
     wup = sum(ok for _, ok in watchers)
     leaks = sum(f["leaked"] for f in fl)
     b = badges()
@@ -1048,8 +1051,11 @@ def flow_page(i, hexview=False):
     f = cache["by_id"][i]
     same = [g for g in fl if g["sport"] == f["sport"] and g["id"] != i]
     # most useful comparison: flows on the same port that did NOT leak (likely the checker / normal use), nearest in time
-    others = sorted(same, key=lambda g: (g["leaked"], abs(g["ts"] - f["ts"])))[:8]
-    cmp_links = " ".join(f"<a href='/{TOKEN}/diff/{i}/{g['id']}'>{stamp(g)}{' (leak)' if g['leaked'] else ''}</a>" for g in others) or "<span class=dim>no other flow on this port</span>"
+    first = lambda g: g["c2s"].split(b"\n", 1)[0][:120]
+    like = lambda g: difflib.SequenceMatcher(None, first(f), first(g)).ratio()
+    others = sorted(same, key=lambda g: (g["leaked"], -round(like(g), 1), abs(g["ts"] - f["ts"])))[:6]
+    cmp_links = " ".join(f"<a href='/{TOKEN}/diff/{i}/{g['id']}' title='{html.escape(first(g).decode('latin-1'), quote=True)}'>{stamp(g)} :{g['cport']} "
+                         f"{html.escape(first(g)[:24].decode('latin-1'))}{' (leak)' if g['leaked'] else ''}</a>" for g in others) or "<span class=dim>no other flow on this port</span>"
     kinds = tags(f) or "<span class=dim>No known pattern. Probably a logic bug: the request looks normal but gets something it should not. Compare it with a normal one.</span>"
     leaks = [g for g in fl if g["leaked"] and g["sport"] == f["sport"]]
     pos = next((n for n, g in enumerate(leaks) if g["id"] == i), None)

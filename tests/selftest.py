@@ -290,7 +290,7 @@ try:
     ids = re.findall(r"/flow/([0-9a-f]{10})'>", lst)
     leak_ids = re.findall(r"/flow/([0-9a-f]{10})'>", get(url + "traffic?leak=1"))
     assert len(leak_ids) == 2, leak_ids                      # plain flag + the one hidden in a gzip body
-    plain = next(i for i in leak_ids if "GET /note/abc" in get(url + "flow/" + i))
+    plain = next(i for i in leak_ids if "<pre>GET /note/abc" in get(url + "flow/" + i))   # in the request panel, not a compare link
     gz = next(i for i in leak_ids if i != plain)
     assert FLAG in get(url + "flow/" + gz) and "block.sh" in get(url + "flow/" + plain)
     assert "suricata: ET TEST sig" in get(url + "flow/" + plain)

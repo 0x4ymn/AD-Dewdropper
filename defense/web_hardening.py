@@ -114,7 +114,7 @@ def render(q, ctx):
             cmd = f"<div class=do>{E(it['cmd'])}</div>" if it["cmd"] else ""
             out.append(f"<div class=alert><b>{E(it['text'])}</b> <span class=dim>step {E(s['n'])}: {E(s['title'])}</span>{cmd}</div>")
         if todo:
-            out.append("<p class=dim>Run each command in a terminal on the machine. Text in angle brackets is a placeholder to replace. This page never runs anything.</p>")
+            out.append("<p class=dim>Run each command in a terminal on the machine. Text in angle brackets is a placeholder to replace. These items need a person: nothing here is applied automatically.</p>")
     if show != "todo":
         label = {"done": "<span class='pill up'>done</span>", "todo": "<span class='pill off'>needs a person</span>", "skipped": "<span class=dim>skipped</span>"}
         out.append(f"<h2>{'All steps' if show == 'all' else dict(VIEWS)[show]}</h2>")
