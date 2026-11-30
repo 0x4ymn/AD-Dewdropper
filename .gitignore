@@ -1,0 +1,21 @@
+# runtime data: never commit (captured traffic, logs, backups of service code)
+logs/
+backups/
+pcaps/
+*.pcap
+service-src/
+lab/flags.db
+lab/flag_ids.json
+offense/flags.db
+offense/flag_ids.json
+web-job-*.log
+tags.json
+
+# large downloads, rebuilt with tools/fetch_offline.sh and tools/cve_scan.sh update
+offline/
+
+# editor / python noise
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store

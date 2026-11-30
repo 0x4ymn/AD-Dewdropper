@@ -1,0 +1,163 @@
+# AD-4-Dewdropper · lm9edem
+
+An offline attack-defense CTF kit built around **lm9edem**, a defense console for the vulnbox (terminal and browser).
+
+Offline, stdlib-only (Python 3 + bash). One tool per file, every setting a `{{PLACEHOLDER}}` in
+`config.env`. Load it in every shell:
+
+    set -a; source config.env; set +a
+
+**Start here: [the illustrated guide](docs/GUIDE.md)** walks through every screen, terminal and web, step by step.
+
+Read `RULES.md` (what the event forbids and how the kit stays inside it) and `PLAYBOOK.md`
+(who does what, minute by minute) before the event.
+
+## Layers
+
+| Layer | Tool | Purpose |
+|---|---|---|
+| Safety net | `defense/backup.sh save` | Snapshot service dirs before touching anything |
+| | `defense/deploy_patch.sh DIR PATCH PORT "RESTART"` | Backup, apply, restart, auto-rollback if the port dies |
+| Run first | `sudo -E defense/harden_all.sh` | All-in-one hardening with progress and `logs/hardening-report.txt`; applies only what is safe, lists the rest as NEEDS-HUMAN |
+| Host | `defense/harden.sh [--apply]` | Audit ports, users, keys, cron, SUID, secrets; lock SSH to keys |
+| Containers | `defense/harden_docker.sh` | Exposed ports, privileged containers, mounts, compose files |
+| Data stores | `defense/harden_db.sh` | Databases / caches reachable from the game network |
+| Code | `defense/code_scan.py DIR...` | Risky lines in Python, PHP, JS, Go, C, Java, Ruby: where to read first |
+| Network | `defense/firewall.sh apply` / `confirm` | Host + Docker chains, pattern resets, flood limit, 60 s auto-revert |
+| Application | `defense/filter_proxy.py` | Regex filter in front of one service; `rules_examples.txt` has starter signatures per attack class |
+| Visibility | `defense/monitor.py` | UP / MUMBLE / DOWN with HTTP and custom functional checks, disk warning |
+| | `defense/flag_watch.sh` | Live alert when a flag leaves the box |
+| | `defense/pcap_capture.sh` | One pcap per tick, old ones pruned |
+| | `defense/pcap_search.py` | Offline: which flows leaked a flag and what the client sent |
+| Offense | `offense/runner.py` | Runs your exploits against all teams each tick, with flag ids, throttled |
+| | `offense/submitter.py` | Submits with batch / rate / lifetime limits, fair across exploits; `--stats` |
+| | `offense/exploits/_template*.py` | Skeletons (raw, HTTP, TCP). You write the exploit steps at the event |
+| Defense console | `./lm9edem` | Operator menu for everything defensive: hardening, health, CVE and code scans, flag-theft lookup, blocking, backups, firewall, reports. Also `sudo -E ./lm9edem up`, `./lm9edem health`, `./lm9edem 120` |
+| Practice | `lab/lab.py` | Local game on loopback: mock gameserver, toy service, scoreboard |
+| Prep | `tools/fetch_offline.sh` | Run once with internet before the event: wheels, repos, base images |
+
+## Check the kit
+
+    python3 tests/selftest.py     # 12 end-to-end checks on 127.x, no network
+
+## Practice loop (see lab/README.md)
+
+    python3 lab/lab.py --teams 4 --tick 10
+    set -a; source lab/lab.env; set +a
+    python3 offense/runner.py & python3 offense/submitter.py &
+    curl -s 127.0.0.1:9000/scoreboard
+
+## One-screen dashboard (tmux)
+
+    sudo -E ./dashboard.sh defense    # on the vulnbox: alerts, health, host watchdog, flag leaks, capture, shell
+    ./dashboard.sh offense            # on the farm laptop: alerts, runner, submitter, per-exploit stats, shell
+    ./dashboard.sh all | lab | stop   # both windows / practice against the local lab / kill everything
+
+The ALERTS pane (`tools/alerts.py`) follows every tool's log in `logs/`, colours by severity,
+collapses repeats and rings on CRIT. `defense/watch_host.py` reports new listeners, outbound
+connections, shell-like processes, changed identity files, changed service code, logins and
+container state changes. Keys: Ctrl-b arrows move, Ctrl-b z zoom, Ctrl-b d detach; mouse works.
+
+## Reading the dashboard
+
+Tabs (bottom bar; `Ctrl-b n` next, `Ctrl-b p` previous, or click the name): `defense`, `offense`, `logs`
+(alert history on the left, every tool's raw log on the right), plus `lab` in practice mode.
+
+Every WARN / CRIT line in ALERTS is followed by two lines:
+`why:` what it most likely is and where it comes from, `do:` the exact command to run next.
+
+From alert to block:
+1. `defense/pcap_search.py pcaps/*.pcap --flag-out --show` prints, per stolen flag: `nature:` (attack class),
+   `source:`, the request the client sent, and a ready `block:` line.
+2. `defense/block.sh '<string from that request>'` (firewall, root) or `defense/block.sh --proxy '<regex>'`.
+3. Watch one tick. SLA dropped? `defense/block.sh --undo`. Then write the real patch.
+
+Using a captured attack yourself: every team runs the same service, so the request you captured works
+against all of them, not only its sender. Copy it into a copy of `offense/exploits/_template_http.py`,
+test with `offense/runner.py --test $VULNBOX_IP --only <name>`, and the runner picks it up next tick.
+
+## Defense console extras (`./lm9edem`)
+
+- `g` Config: asks for each setting, shows detected open ports and compose folders, writes `config.env`.
+- `m` Live status board: services, watchers, disk, backups, leaks, last alerts; refreshes every 2 s.
+- `t` Scheduled jobs: installs or removes two cron entries (health every 2 min, backup every 15 min keeping the newest 40; pre-patch backups are never pruned).
+- `NOTIFY_WALL=1` in the config: critical alerts are also broadcast to every logged-in terminal.
+- Full hardening (`1`) now has a progress bar and a deep-audit step: empty passwords, passwordless sudo, extra root accounts, services running as root, debug switches, docker socket mounts, executables in temp folders.
+
+## Traffic review in the browser (`./lm9edem` → `w`, or `python3 defense/traffic_ui.py`)
+
+Loopback only, random token per run, closes on Ctrl-C or after 30 idle minutes. From a laptop:
+`ssh -L 8765:127.0.0.1:8765 root@<vulnbox>`, then open the printed URL (teammates on the same tunnel can share flow links).
+Flow list with filters (port, attack class, tag, flag went out, regex), timeline plot, flow view with decoded
+gzip/chunked bodies, compare two flows, your own tags, Suricata alerts when `eve.json` exists, live reading of the
+capture file still being written.
+
+## Traffic review in the terminal (`./lm9edem` → `v`, or `python3 defense/traffic_tui.py`)
+
+Same data and features as the browser view, with no port opened. Tabs: Connections, Detail, Network map, Timeline, Help
+(side by side from 100 columns, one tab at a time below that). Filters combine (flag sent, service, attack type, tag, text)
+and the combination is labelled. `m` tags a connection (shared with the browser view), `x` switches plain text and hex,
+`d` compares with a normal connection. Mouse: click a row or a tab, wheel scrolls.
+Name hosts on the map with `defense/hosts.txt` (`<ip> <name>` per line). Check: `python3 tests/tui_check.py`.
+
+## Web console (`./lm9edem` → `w`, or `python3 defense/traffic_ui.py`)
+
+A read-only browser view of the whole defense console. Left rail: Overview, Alerts, Traffic, Hardening, Scans, Setup,
+How to read this. It shows state and the exact command to run; it never runs anything itself (flow tags are the only thing it writes).
+Page modules: `defense/web_alerts.py`, `web_hardening.py`, `web_scans.py`, `web_setup.py` (each has its own self-check:
+`python3 defense/web_alerts.py`). Loopback only, random token per run, closes on Ctrl-C or after 30 idle minutes.
+
+### Web console actions (opt-in)
+
+`./lm9edem` → `w` asks whether to allow action buttons; directly: `python3 defense/traffic_ui.py --actions`.
+Without it the console is read-only. With it, an Actions section and buttons on each page run a fixed list of the kit's
+own defense scripts (health, backup, code scan, CVE scan, full hardening, firewall apply / keep / remove, block a string,
+undo). Risky ones show what they will do and ask to confirm; every run is recorded in `logs/web-actions.log`.
+Root actions need the console started as root (`sudo -E ./lm9edem`). Traffic also has Timeline and Suricata alerts tabs.
+
+### Overview scoreboard
+
+The top of the web Overview shows each service's availability round by round for the last 30 rounds (green answering,
+amber answering but failing checks, red not answering, dark = no data), built from the service monitor's history in
+`logs/monitor.log`, with the live state for the round in progress. Keep `monitor.py` running for it to fill in.
+
+### The waving flag
+
+`python3 tools/ascii_flag.py` plays a procedural, text-mode Moroccan flag (half-block pixels, 24-bit colour) for 3 s;
+`--loop` until Ctrl-C, `--size 70x24` for a bigger one. The web console shows it, CSS-only, on "How to read this" and on
+the Overview when nothing needs you.
+
+### Startup portrait
+
+`lm9edem` opens with a braille portrait (blinking eyes, shimmering violet-to-pink hair) for 3 s when its menu starts; any
+key skips it, `LM9EDEM_INTRO=0` disables it, `./lm9edem portrait` plays it until a key. Renderer `tools/portrait.py`, art
+in `tools/portrait.json` (rebuild from the browser version with `tools/portrait.py --import ascii-portrait.js`). 24-bit
+colour when `COLORTERM` is truecolor/24bit, else the nearest 256 colours; `NO_COLOR` respected; needs an 84x36 terminal.
+
+## First five minutes
+
+    tools/deploy.sh root@<vulnbox>            # laptop: preflight, copy the kit, pull the service source to ./service-src/
+    ssh root@<vulnbox>; passwd                # rotate the shared root password first
+    cd ad-ctf-kit && sudo -E ./lm9edem quickstart   # detects address, ports, service folders; asks flag format, gameserver, game start
+    sudo -E ./lm9edem up                      # backup, hardening (incl. shared secrets), watchers, defense screen
+
+- `quickstart` (also menu `g`; the old field-by-field editor is `G`) writes `config.env` and keeps its comments.
+- `ROUND_START` (game start, `HH:MM`) puts the availability scoreboard on the game's real round boundaries and shows the
+  current round number; without it rounds are counted back from now.
+- Web console **Live** section: the terminal defense screen in the browser (alerts, service health, host watchdog, flag
+  leaks, capture), refreshed every 3 s; with actions on, it can start and stop the watchers. There is deliberately no
+  command shell in the web console.
+
+## Shared secrets
+
+`python3 defense/secrets_check.py` finds secret keys and default passwords baked into the services (Flask/Django keys,
+JWT and session secrets, Laravel APP_KEY, database and admin passwords, private keys). They are identical on every
+team's box, so anyone can forge sessions with them. Values are always masked; each finding has safe rotation steps
+(database passwords: change them inside the database first). It never changes anything. Also: menu `k`, step 9 of the
+full hardening, web console Scans > Shared secrets, and the Overview's next step when weak ones exist.
+
+## Deploy
+
+`tools/deploy.sh root@<vulnbox>` checks the box has python3 ≥ 3.8, tcpdump, tmux, iptables or nft, docker compose, ss
+and sudo (and prints the install line for anything missing), copies the kit (an existing config.env on the box is kept),
+and pulls the service source to `./service-src/`. `--dry-run` shows every command; `--local` runs the checks here.
