@@ -1,6 +1,6 @@
-# AD-4-Dewdropper · lm9edem
+# lm9edem · Blue-team / defense operations console 4 Dewdropper
 
-An offline attack-defense CTF kit built around **lm9edem**, a defense console for the vulnbox (terminal and browser).
+lm9edem is an offline defense console for attack-defense scenarios/competitions. It hardens your vulnbox, watches every service and every flag that leaves it, shows you how each attack worked, and lets you block and patch without losing points.
 
 Offline, stdlib-only (Python 3 + bash). One tool per file, every setting a `{{PLACEHOLDER}}` in
 `config.env`. Load it in every shell:
