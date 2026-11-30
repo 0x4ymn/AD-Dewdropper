@@ -151,7 +151,7 @@ key skips it, `LM9EDEM_INTRO=0` disables it, `./lm9edem portrait` plays it until
 in `tools/portrait.json` (rebuild from the browser version with `tools/portrait.py --import ascii-portrait.js`). 24-bit
 colour when `COLORTERM` is truecolor/24bit, else the nearest 256 colours; `NO_COLOR` respected; needs an 84x36 terminal.
 
-## First five minutes
+## The opening (GCC final: credentials at 11:00, play at 13:00 Dubai time; see PLAYBOOK.md)
 
     tools/deploy.sh root@<vulnbox>            # laptop: preflight, copy the kit, pull the service source to ./service-src/
     ssh root@<vulnbox>; passwd                # rotate the shared root password first
@@ -159,8 +159,9 @@ colour when `COLORTERM` is truecolor/24bit, else the nearest 256 colours; `NO_CO
     sudo -E ./lm9edem up                      # backup, hardening (incl. shared secrets), watchers, defense screen
 
 - `quickstart` (also menu `g`; the old field-by-field editor is `G`) writes `config.env` and keeps its comments.
-- `ROUND_START` (game start, `HH:MM`) puts the availability scoreboard on the game's real round boundaries and shows the
-  current round number; without it rounds are counted back from now.
+- `ROUND_START` (game start with its time zone, e.g. `13:00+04:00`) puts the availability scoreboard on the game's real
+  round boundaries and shows the current round number; without it rounds are counted back from now. Always give the
+  zone: the vulnbox clock is often UTC.
 - Web console **Live** section: the terminal defense screen in the browser (alerts, service health, host watchdog, flag
   leaks, capture), refreshed every 3 s; with actions on, it can start and stop the watchers. There is deliberately no
   command shell in the web console.
@@ -178,3 +179,10 @@ full hardening, web console Scans > Shared secrets, and the Overview's next step
 `tools/deploy.sh root@<vulnbox>` checks the box has python3 ≥ 3.8, tcpdump, tmux, iptables or nft, docker compose, ss
 and sudo (and prints the install line for anything missing), copies the kit (an existing config.env on the box is kept),
 and pulls the service source to `./service-src/`. `--dry-run` shows every command; `--local` runs the checks here.
+
+## Flags live in the data: never roll data back
+
+The checker marks a service **CORRUPT** when old flags are lost, and that costs points like DOWN. So `deploy_patch.sh`
+undoes a failed patch by reversing only the files it changed, `backup.sh restore` puts back code and keeps data
+(`--full` for everything, last resort), and `deploy_patch.sh` refuses restart commands that delete Docker volumes and
+warns when a restart recreates containers (data not in a volume is lost).

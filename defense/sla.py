@@ -7,7 +7,7 @@
 Cell states: up (answering), mumble (answering but failing checks), down (not answering), None (no data:
 the monitor was not running). The round in progress always reflects a live check of the port.
 """
-import argparse, os, re, socket, sys, time
+import argparse, calendar, os, re, socket, sys, time
 
 WORST = {"down": 3, "mumble": 2, "up": 1}
 
@@ -43,17 +43,29 @@ def events(log_path, now=None):
     return out[::-1]
 
 
-def round_start(value=None):
-    """Game start from ROUND_START ('HH:MM[:SS]' local today, yesterday if still ahead, or epoch seconds); None if unknown."""
+def round_start(value=None, now=None):
+    """Game start as epoch seconds, or None if unknown. Accepts:
+         13:00+04:00 / 13:00 +4 / 13:00 GMT+4 / 13:00 UTC+04 / 13:00Z   that time in that zone (use this: the box's
+                                                                          clock is often UTC, the event is not)
+         13:00 / 13:00:30                                                 the machine's own local time
+         1765530000                                                       epoch seconds
+       The day is today in that zone, or yesterday if the time is still ahead."""
     v = (os.environ.get("ROUND_START", "") if value is None else value).strip()
+    now = time.time() if now is None else now
     if re.fullmatch(r"\d{9,11}", v):
         return float(v)
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", v)
-    if not m:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:(?:UTC|GMT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?|(Z|UTC|GMT))?", v, re.I)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
         return None
-    lt = time.localtime()
-    t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), 0, 0, -1))
-    return t - 86400 if t > time.time() + 60 else t
+    h, mi, se = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    if m.group(4) or m.group(7):
+        off = 0 if m.group(7) else (1 if m.group(4) == "+" else -1) * (int(m.group(5)) * 3600 + int(m.group(6) or 0) * 60)
+        day = time.gmtime(now + off)                       # today's date in the given zone
+        t = calendar.timegm((day.tm_year, day.tm_mon, day.tm_mday, h, mi, se, 0, 0, 0)) - off
+    else:
+        lt = time.localtime(now)
+        t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, h, mi, se, 0, 0, -1))
+    return t - 86400 if t > now + 60 else t
 
 
 def bounds(tick, n, now, start=None):
@@ -135,6 +147,12 @@ if __name__ == "__main__":
         b = bounds(60, 3, now, start=now - 150)          # game started 2.5 rounds ago: round 2 is in progress
         assert b == [now - 150, now - 90, now - 30], b
         assert round_start("1767225600") == 1767225600 and round_start("later") is None and round_start("00:00") <= time.time()
+        # 13:00 Dubai (UTC+4) on 12 Dec 2026 is 09:00 UTC, whatever zone this machine is in
+        game = calendar.timegm((2026, 12, 12, 9, 0, 0, 0, 0, 0))
+        for form in ("13:00+04:00", "13:00 +4", "13:00 GMT+4", "13:00 utc+04", "13:00+0400"):
+            assert round_start(form, now=game + 3600) == game, (form, round_start(form, now=game + 3600))
+        assert round_start("09:00Z", now=game + 60) == game and round_start("13:00+04:00", now=game - 3600) == game - 86400
+        assert round_start("25:00") is None and round_start("13:00+4x") is None
         # across midnight: 23:59 then 00:01 must be read as yesterday then today
         mid = time.mktime((2026, 11, 30, 0, 2, 0, 0, 0, -1))
         with open(log, "w") as f:

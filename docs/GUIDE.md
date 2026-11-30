@@ -24,7 +24,7 @@ the CVE report is sample data in the scanner's format. You can regenerate every 
 
 ## Contents
 
-- [Game day in five minutes](#game-day-in-five-minutes)
+- [Game day: the opening](#game-day-the-opening)
   - [Step 1: deploy the kit](#step-1-deploy-the-kit)
   - [Step 2: change the root password](#step-2-change-the-root-password)
   - [Step 3: fill in the config](#step-3-fill-in-the-config)
@@ -53,9 +53,12 @@ the CVE report is sample data in the scanner's format. You can regenerate every 
   - [Phone layout](#phone-layout)
 - [Troubleshooting](#troubleshooting)
 
-## Game day in five minutes
+## Game day: the opening
 
-The opening sequence takes four commands. Run them in this order as soon as you get access to the vulnbox.
+At the GCC final, credentials arrive and the network opens at 11:00 and play starts at 13:00 (Dubai time), so there
+are two hours to set up, harden and read the code before anyone attacks. [PLAYBOOK.md](../PLAYBOOK.md) has the full
+timeline and roles. The setup itself takes four commands; run them in this order as soon as you get access to the
+vulnbox.
 
 ```
 tools/deploy.sh root@<vulnbox>                     # on your laptop
@@ -100,7 +103,7 @@ cannot see, shows the result and writes `config.env`. Comments in the file are k
 2. Check the detected values. Remove any port that is not a scored service (for example a port you opened
    yourself).
 3. Answer the questions: gameserver address, flag format (regex), round length in seconds, game start time
-   (`HH:MM`, lines the scoreboard up with the real rounds) and NAT mode (`1` if all game traffic arrives from
+   with its time zone (`13:00+04:00` for 13:00 Dubai time; the box's clock is often UTC), which lines the scoreboard up with the real rounds, and NAT mode (`1` if all game traffic arrives from
    one router address). Press Enter to keep the value in brackets.
 4. Confirm with Enter at "Write these settings?". The last line tells you the next command.
 5. Read the "Written." line. Settings it names as still holding placeholders (`TEAM_ID`, the `SUBMIT_...`
@@ -779,8 +782,9 @@ menu NEXT line says "a service is DOWN".
 
 1. Restart the service the way it normally runs on the box.
 2. If a patch broke it, restore the last backup: `defense/backup.sh list`, then
-   `defense/backup.sh restore <tgz> <dir>`. The web console's Setup, Backups tab shows the exact restore command
-   for each backup.
+   `defense/backup.sh restore <tgz> <dir>`. This puts back the code and keeps the data, so flags stored since the
+   backup are not lost (losing them makes the checker report CORRUPT). Add `--full` only if the service cannot start
+   because of its data. The web console's Setup, Backups tab shows the exact restore command for each backup.
 3. Watch one full round on the scoreboard.
 
 **The firewall does not work on an nftables-only box.** The preflight says "nft only (no iptables command):

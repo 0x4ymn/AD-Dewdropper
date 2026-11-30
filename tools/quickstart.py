@@ -112,16 +112,10 @@ def write_env(path, updates):
 
 
 def parse_start(v):
-    """'HH:MM' / 'HH:MM:SS' today (yesterday if that is in the future) or epoch seconds -> epoch, else None."""
-    v = v.strip()
-    if re.fullmatch(r"\d{9,11}", v):
-        return int(v)
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", v)
-    if not m:
-        return None
-    lt = time.localtime()
-    t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), 0, 0, -1))
-    return int(t - 86400 if t > time.time() + 60 else t)
+    """Same rules as the scoreboard (defense/sla.py): 13:00+04:00, 13:00 GMT+4, 13:00 (local), or epoch seconds."""
+    sys.path.insert(0, os.path.join(KIT, "defense"))
+    import sla
+    return sla.round_start(v)
 
 
 def main():
@@ -156,7 +150,7 @@ def main():
         "GAMESERVER_IP": ask("GAMESERVER_IP", "address the checker comes from (from the rules; the gateway if traffic is NATed)", gw),
         "FLAG_REGEX": ask("FLAG_REGEX", "flag format as a regular expression (from the rules)", "[A-Z0-9]{31}="),
         "TICK_SECONDS": ask("TICK_SECONDS", "round length in seconds", "120"),
-        "ROUND_START": ask("ROUND_START", "game start time, HH:MM (lines the scoreboard up with real rounds; empty = unknown)", ""),
+        "ROUND_START": ask("ROUND_START", "game start WITH its time zone, e.g. 13:00+04:00 for 13:00 Dubai (lines the scoreboard up with real rounds; empty = unknown)", ""),
         "NAT_MODE": ask("NAT_MODE", "1 if all game traffic arrives from one router address, else 0", "0"),
     }
     problems = []
@@ -167,7 +161,7 @@ def main():
     if any(not p.isdigit() or not 0 < int(p) < 65536 for p in vals["SERVICE_PORTS"].split()):
         problems.append("SERVICE_PORTS must be numbers between 1 and 65535")
     if vals["ROUND_START"] and parse_start(vals["ROUND_START"]) is None:
-        problems.append("ROUND_START must look like 14:00 or 14:00:30")
+        problems.append("ROUND_START must look like 13:00+04:00 (time and zone), 13:00, or epoch seconds")
     if not vals["TICK_SECONDS"].isdigit():
         problems.append("TICK_SECONDS must be a whole number")
     if vals["NAT_MODE"] not in ("0", "1"):
@@ -202,6 +196,7 @@ if __name__ == "__main__":
         assert "VULNBOX_IP='10.60.1.3'              # your box" in txt and "FLAG_REGEX='[A-Z]{3}='" in txt and 'TEAM_ID="7"' in txt and "ROUND_START='14:00'" in txt, txt
         assert read_env(env)["VULNBOX_IP"] == "10.60.1.3" and read_env(env)["TEAM_ID"] == "7"
         t = parse_start("00:00"); assert t is not None and t <= time.time() and time.time() - t < 86400 + 60
+        assert parse_start("13:00+04:00") is not None and parse_start("13:00 GMT+4") is not None and parse_start("1pm") is None
         assert parse_start("1767225600") == 1767225600 and parse_start("soon") is None
         assert isinstance(listening(), dict) and isinstance(box_addresses(), list)
         print("quickstart self-check: ok")

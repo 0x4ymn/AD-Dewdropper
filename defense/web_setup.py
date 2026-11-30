@@ -196,8 +196,9 @@ def backups_view(ctx):
             f"<li><span>Total size</span><span>{size_words(sum(r[3] for r in rows))}</span></li>"
             f"<li><span>Folder</span><span>{cmd(ctx.backup_dir)}</span></li></ul></section></div>"
             "<h2>All backups, newest first</h2>"
-            "<p>To restore, run the command of that row in a terminal from the kit folder. The current folder is kept next to it as "
-            "<code>.broken</code>, nothing is deleted. Where the command says <code>&lt;service dir&gt;</code>, type the folder of that service.</p>"
+            "<p>To restore, run the command of that row in a terminal from the kit folder. It puts back the code and leaves the data alone, "
+            "so flags stored since the backup are kept (losing them makes the checker report CORRUPT). Add <code>--full</code> only if the "
+            "service cannot start because of its data. Where the command says <code>&lt;service dir&gt;</code>, type the folder of that service.</p>"
             # inline style: the restore command is long and table cells do not wrap
             "<div style='overflow-x:auto'><table><tr><th>Service</th><th>Kind</th><th>Taken</th><th>Size</th><th>Command to restore it</th></tr>"
             + trs + "</table></div>"

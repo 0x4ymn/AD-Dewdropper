@@ -140,34 +140,47 @@ assert r.returncode == 1 and "bad.py:3" in r.stdout and "bad.py:4" in r.stdout a
 assert "good.py" not in r.stdout
 step("code_scan: hits and no false hit on clean file")
 
-# 7. deploy_patch: good patch stays, service-killing patch is rolled back
-svc = tmp / "svc"; svc.mkdir(); (svc / "v.txt").write_text("v1\n")
+# 7. deploy_patch: good patch stays; a breaking patch is undone WITHOUT touching data (flags stored since stay)
+svc = tmp / "svc"; svc.mkdir(); (svc / "v.txt").write_text("v1\n"); (svc / "data").mkdir(); (svc / "data/flags.txt").write_text("FLAG_OLD\n")
 sport = free_port()
 pid = tmp / "svc.pid"  # pidfile, not pkill -f: that would match the restart shell itself
-restart = (f"[ -f {pid} ] && kill $(cat {pid}) 2>/dev/null; sleep 0.5; grep -q BREAK {svc}/v.txt || "
+# every (re)start stores one more flag, like the gameserver does each round
+restart = (f"echo FLAG_$RANDOM >> {svc}/data/flags.txt; [ -f {pid} ] && kill $(cat {pid}) 2>/dev/null; sleep 0.5; grep -q BREAK {svc}/v.txt || "
            f"{{ {PY} -m http.server {sport} --bind 127.0.0.1 --directory {svc} >/dev/null 2>&1 & echo $! > {pid}; }}")
 env = dict(os.environ, BACKUP_DIR=str(tmp / "bk"), WAIT="5")
 good = tmp / "good"; good.mkdir(); (good / "v.txt").write_text("v2\n")
-bad = tmp / "bad"; bad.mkdir(); (bad / "v.txt").write_text("BREAK\n")
+bad = tmp / "bad"; bad.mkdir(); (bad / "v.txt").write_text("BREAK\n"); (bad / "evil.py").write_text("x\n")
 dp = ["bash", KIT / "defense/deploy_patch.sh", svc]
 assert subprocess.run(dp + [good, str(sport), restart], env=env, capture_output=True).returncode == 0
 assert (svc / "v.txt").read_text() == "v2\n"
+flags_before = (svc / "data/flags.txt").read_text().count("FLAG")
 r = subprocess.run(dp + [bad, str(sport), restart], env=env, capture_output=True, text=True)
-assert r.returncode == 1 and "rolled back, service is up" in r.stdout, r.stdout + r.stderr
-assert (svc / "v.txt").read_text() == "v2\n"
+assert r.returncode == 1 and "patch undone, service is up" in r.stdout, r.stdout + r.stderr
+assert (svc / "v.txt").read_text() == "v2\n" and not (svc / "evil.py").exists()          # code back, added file gone
+assert (svc / "data/flags.txt").read_text().count("FLAG") == flags_before + 2, (svc / "data/flags.txt").read_text()  # no flag lost
+# the same with a .diff: reversed with patch -R
+diffp = tmp / "break.diff"
+diffp.write_text("--- a/v.txt\n+++ b/v.txt\n@@ -1 +1 @@\n-v2\n+BREAK\n")
+r = subprocess.run(dp + [diffp, str(sport), restart], env=env, capture_output=True, text=True)
+assert r.returncode == 1 and (svc / "v.txt").read_text() == "v2\n", r.stdout + r.stderr
+r = subprocess.run(dp + [good, str(sport), "docker compose down -v"], env=env, capture_output=True, text=True)
+assert r.returncode == 1 and "refusing" in r.stdout                                          # would delete the volumes
+assert "recreates containers" in subprocess.run(dp + [good, str(sport), restart + " # --build"], env=env, capture_output=True, text=True).stdout
 os.kill(int(pid.read_text()), 15)
-step("deploy_patch: apply, and auto-rollback of a breaking patch")
+step("deploy_patch: apply; undo touches only patched files (flags kept); volume-deleting restart refused")
 
-# 8. backup save/restore + shell syntax
+# 8. backup save / restore: code comes back, data (flags) is kept; --full puts everything back
 env = dict(os.environ, SERVICE_DIRS=str(svc), BACKUP_DIR=str(tmp / "bk2"))
 subprocess.run(["bash", KIT / "defense/backup.sh", "save"], env=env, check=True, capture_output=True)
-(svc / "v.txt").write_text("trashed\n")
+(svc / "v.txt").write_text("trashed\n"); (svc / "data/flags.txt").write_text("FLAG_NEWER\n"); (svc / "data/new.db").write_text("x")
 tgz = next((tmp / "bk2").glob("*.tgz"))
-subprocess.run(["bash", KIT / "defense/backup.sh", "restore", tgz, svc], env=env, check=True, capture_output=True)
-assert (svc / "v.txt").read_text() == "v2\n"
+r = subprocess.run(["bash", KIT / "defense/backup.sh", "restore", tgz, svc], env=env, check=True, capture_output=True, text=True)
+assert (svc / "v.txt").read_text() == "v2\n" and (svc / "data/flags.txt").read_text() == "FLAG_NEWER\n" and (svc / "data/new.db").exists(), r.stdout
+subprocess.run(["bash", KIT / "defense/backup.sh", "restore", tgz, svc, "--full"], env=env, check=True, capture_output=True)
+assert "FLAG_OLD" in (svc / "data/flags.txt").read_text()
 for sh in sorted((KIT / "defense").glob("*.sh")):
     subprocess.run(["bash", "-n", sh], check=True)
-step("backup: save / restore; all shell scripts parse")
+step("backup: restore keeps data by default, --full restores everything; all shell scripts parse")
 assert subprocess.run([PY, KIT / "defense/sla.py", "--selftest"], capture_output=True).returncode == 0
 assert subprocess.run([PY, KIT / "tools/ascii_flag.py", "--selftest"], capture_output=True).returncode == 0
 for tool in ("defense/secrets_check.py", "tools/quickstart.py", "tools/portrait.py"):
