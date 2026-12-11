@@ -1,3 +1,6 @@
+> **GCC Dubai 2026: do not follow the full-kit deployment, root-password or startup steps below.**
+> Start with the [passive-only GCC profile](gcc-passive/README.md) and get organizer clearance before admission.
+
 # lm9edem · Blue-team / defense operations console 4 Dewdropper
 
 lm9edem is an offline defense console for attack-defense scenarios/competitions. It hardens your vulnbox, watches every service and every flag that leaves it, shows you how each attack worked, and lets you block and patch without losing points.

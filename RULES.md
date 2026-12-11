@@ -1,3 +1,6 @@
+> **GCC Dubai 2026: do not follow the full-kit deployment, root-password or startup steps below.**
+> Start with the [passive-only GCC profile](gcc-passive/README.md) and get organizer clearance before admission.
+
 # Event rules -> what we do about each
 
 | Rule | Consequence for us |

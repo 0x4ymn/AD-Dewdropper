@@ -1,3 +1,6 @@
+> **GCC Dubai 2026: do not follow the full-kit deployment, root-password or startup steps below.**
+> Start with the [passive-only GCC profile](gcc-passive/README.md) and get organizer clearance before admission.
+
 # Playbook: GCC Cybersecurity final, Dubai, 12 December 2026
 
 Built on the published format (gcc-world.com/format): attack-defense only, 6 hours of play, 20 teams, 5 identical
